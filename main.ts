@@ -12,7 +12,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,47 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Harbor Cup pre-flight: fail fast with a plain message when the entry is
+// obviously not shippable, instead of letting the dossier builder be the
+// first thing to notice. Nothing here touches the dossier or the copy.
+function preflightChecks(): string[] {
+  const problems: string[] = [];
+  const indexPath = join(here, 'game', 'index.html');
+  if (!existsSync(indexPath)) {
+    problems.push('game/index.html is missing (the page a browser opens)');
+  } else if (statSync(indexPath).size > INDEX_HTML_MAX_BYTES) {
+    problems.push(`game/index.html is over ${INDEX_HTML_MAX_BYTES} bytes`);
+  }
+  const shotsDir = join(here, 'screenshots');
+  if (!existsSync(shotsDir)) {
+    problems.push('screenshots/ is missing (the entry needs 3 or 4 shots)');
+  } else {
+    const shots = readdirSync(shotsDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort();
+    if (shots.length < 3 || shots.length > 4) {
+      problems.push(`screenshots/ holds ${shots.length} images, need 3 or 4`);
+    }
+    for (const name of shots) {
+      const bytes = statSync(join(shotsDir, name)).size;
+      if (bytes > DOSSIER_MAX_BYTES) {
+        problems.push(`screenshots/${name} is ${bytes} bytes (max ${DOSSIER_MAX_BYTES})`);
+      }
+    }
+    if (shots.length > 0) {
+      console.log(`pre-flight: cover is screenshots/${shots[0]}, ${shots.length} shots total`);
+    }
+  }
+  return problems;
+}
+
+const preflight = preflightChecks();
+if (preflight.length > 0) {
+  for (const problem of preflight) console.error(`main.ts: pre-flight failed: ${problem}`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +90,28 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// Harbor Cup build summary: one line per run on stdout, so a local run
+// shows what actually landed without opening the output directory.
+if (process.exitCode !== 1) {
+  const countTree = (dir: string): number => {
+    let total = 0;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      total += 1;
+      if (entry.isDirectory()) total += countTree(join(dir, entry.name));
+    }
+    return total;
+  };
+  const dossierBytes = statSync(join(out, 'dossier.json')).size;
+  const shotNames = readdirSync(join(out, 'screenshots'))
+    .filter((name) => !name.startsWith('.'))
+    .sort();
+  console.log(
+    `main.ts: Harbor Cup built: ${countTree(join(out, 'game'))} game entries, ` +
+    `${shotNames.length} screenshots (${shotNames.join(', ')}), ` +
+    `dossier.json ${dossierBytes.toLocaleString('en-US')} bytes -> ${out}`,
+  );
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
