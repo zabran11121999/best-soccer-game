@@ -8,7 +8,6 @@ import { EVENT_GOAL_HOME, EVENT_GOAL_AWAY } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { MATCH_SECONDS, STEP } from './config.js';
 
-const START_SECONDS = 4;
 const PLAY_SECONDS = 24;
 const GOAL_SECONDS = 30;
 const END_SECONDS = MATCH_SECONDS + 2;
@@ -25,13 +24,20 @@ function autopilot(world) {
       const d = Math.hypot(foe.x - ctrl.x, foe.y - ctrl.y);
       return !best || d < best.d ? { foe, d } : best;
     }, null);
+    const foeDist = nearestFoe ? nearestFoe.d : 999;
     if (goalDist < 280) {
+      // In range: shoot for a corner, away from the keeper's centre bias.
       input.shoot = true;
-      input.aim = { x: 1200, y: 376 + (ctrl.y > 376 ? -40 : 40) };
-    } else if (nearestFoe && nearestFoe.d < 55) {
+      input.aim = { x: 1200, y: ctrl.y > 376 ? 330 : 422 };
+    } else if (foeDist < 45) {
+      // Only pass when a defender is right on top of the carrier; passing
+      // earlier just ping-pongs the ball around midfield.
       input.pass = true;
     } else {
-      input.move = { x: 1, y: ctrl.y > 430 ? -0.4 : ctrl.y < 320 ? 0.4 : 0 };
+      // Dribble upfield, veering away from a closing defender instead of
+      // running straight into him and losing the ball.
+      const veer = nearestFoe && foeDist < 140 ? (ctrl.y < nearestFoe.foe.y ? -0.6 : 0.6) : 0;
+      input.move = { x: 1, y: (ctrl.y > 430 ? -0.4 : ctrl.y < 320 ? 0.4 : 0) + veer };
       input.sprint = true;
     }
     return input;
@@ -99,8 +105,8 @@ export function stageShot(name, world) {
     }
     return { screen: SCREEN_OVER, best: world.state.score.slice() };
   }
-  for (let i = 0; i < START_SECONDS / STEP; i += 1) {
-    world.step(STEP, { move: { x: 0, y: 0 }, sprint: false, pass: false, shoot: false, aim: { x: 1200, y: 376 } });
-  }
+  // Title scene: kickoff formation, exactly as reset leaves it. No
+  // attract play beforehand — the old version let everyone drift to the
+  // centre, so the cover showed a clump instead of two teams in shape.
   return { screen: SCREEN_TITLE, best: [0, 0] };
 }

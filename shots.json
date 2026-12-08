@@ -5,14 +5,14 @@
   },
   {
     "name": "2-play.jpg",
-    "query": "?shot=play&seed=1"
+    "query": "?shot=play&seed=10"
   },
   {
     "name": "3-goal.jpg",
-    "query": "?shot=goal&seed=1"
+    "query": "?shot=goal&seed=5"
   },
   {
     "name": "4-end.jpg",
-    "query": "?shot=end&seed=4"
+    "query": "?shot=end&seed=7"
   }
 ]

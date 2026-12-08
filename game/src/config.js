@@ -28,13 +28,13 @@ export const TEAMS = [
   {
     name: "Harbor FC",
     abbreviation: "HAR",
-    color: "#d43d2a",
+    color: "#e5484d",
     attacks: 1,
   },
   {
     name: "Northvale",
     abbreviation: "NOR",
-    color: "#2563eb",
+    color: "#2f6fed",
     attacks: -1,
   },
 ];
@@ -49,7 +49,7 @@ export const PLAYER = {
 };
 
 export const BALL = {
-  radius: 8,
+  radius: 9,
   passSpeed: 520,
   shotSpeed: 760,
   maxSpeed: 900,
