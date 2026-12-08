@@ -175,14 +175,29 @@ export function createRenderer(canvas) {
 
   function drawBall(state) {
     const ball = state.ball;
+    const speed = Math.hypot(ball.vx, ball.vy);
     trail.push({ x: ball.x, y: ball.y - ball.z });
     if (trail.length > 20) trail.shift();
+    // The trail brightens with the ball's speed, so a shot or a hard
+    // pass leaves a visible streak while a rolling ball barely does.
+    const glow = 0.15 + Math.min(0.35, speed / 2000);
     for (let i = 0; i < trail.length; i += 1) {
       const t = trail[i];
-      context.fillStyle = `rgba(255,255,255,${(i / trail.length) * 0.35})`;
+      context.fillStyle = `rgba(255,255,255,${(i / trail.length) * glow})`;
       context.beginPath();
       context.arc(t.x, t.y, BALL.radius * (0.4 + 0.6 * (i / trail.length)), 0, Math.PI * 2);
       context.fill();
+    }
+    // A fast ball gets a comet streak along its flight path.
+    if (speed > 400) {
+      const k = Math.min(0.14, 90 / speed);
+      context.strokeStyle = `rgba(255,255,255,${Math.min(0.5, speed / 1600)})`;
+      context.lineWidth = 5;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(ball.x - ball.vx * k, ball.y - ball.z - ball.vy * k);
+      context.lineTo(ball.x, ball.y - ball.z);
+      context.stroke();
     }
     // Shadow on the ground, shrinking as the ball rises.
     const shadowScale = Math.max(0.4, 1 - ball.z / 220);
@@ -207,6 +222,37 @@ export function createRenderer(canvas) {
       context.arc(ball.x + dx, by + dy, 1.8, 0, Math.PI * 2);
       context.fill();
     }
+  }
+
+  // A dashed aim line from the ball, in the direction the controlled
+  // carrier is facing: the shot the player is about to take, made visible.
+  // Only in open play, so the title and full-time screens stay clean.
+  function drawAim(state) {
+    const carrier = state.carrier;
+    if (!carrier || carrier !== state.controlled) return;
+    const ball = state.ball;
+    const len = 100;
+    const ex = ball.x + carrier.faceX * len;
+    const ey = ball.y + carrier.faceY * len;
+    context.save();
+    context.strokeStyle = 'rgba(242,201,76,0.75)';
+    context.lineWidth = 3;
+    context.setLineDash([9, 7]);
+    context.beginPath();
+    context.moveTo(ball.x, ball.y);
+    context.lineTo(ex, ey);
+    context.stroke();
+    context.setLineDash([]);
+    // Arrowhead at the end of the aim line.
+    const ang = Math.atan2(carrier.faceY, carrier.faceX);
+    context.fillStyle = 'rgba(242,201,76,0.9)';
+    context.beginPath();
+    context.moveTo(ex + Math.cos(ang) * 12, ey + Math.sin(ang) * 12);
+    context.lineTo(ex + Math.cos(ang + 2.6) * 10, ey + Math.sin(ang + 2.6) * 10);
+    context.lineTo(ex + Math.cos(ang - 2.6) * 10, ey + Math.sin(ang - 2.6) * 10);
+    context.closePath();
+    context.fill();
+    context.restore();
   }
 
   function clockText(clock) {
@@ -284,6 +330,7 @@ export function createRenderer(canvas) {
     drawGoals();
     for (const p of state.players) drawPlayer(p, screen === SCREEN_PLAY && p === state.controlled, time);
     drawBall(state);
+    if (screen === SCREEN_PLAY) drawAim(state);
     drawHud(state);
     if (screen === SCREEN_TITLE) {
       drawTitle(best);
